@@ -1,0 +1,46 @@
+# Snippet to plug into PoC 1 (agent-remote-exec) docker-compose.
+# Merge networks/services as shown; keep secrets only on egress-proxy.
+
+services:
+  egress-proxy:
+    # build from this repo or use a prebuilt image
+    image: arqbound/oob-secret-proxy:latest
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      GITHUB_TOKEN: ${GITHUB_TOKEN}
+    volumes:
+      - ./out-of-band-secret-proxy/config/config.example.json:/etc/oob-proxy/config.json:ro
+      - proxy-certs:/data/certs
+    networks:
+      - edge
+      - agent-net
+
+  agent-sandbox:
+    environment:
+      HTTP_PROXY: http://egress-proxy:8080
+      HTTPS_PROXY: http://egress-proxy:8080
+      http_proxy: http://egress-proxy:8080
+      https_proxy: http://egress-proxy:8080
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+    volumes:
+      - sandbox-certs:/certs:ro
+    networks:
+      - agent-net
+      # remove default external connectivity; do not attach agent-sandbox to edge
+
+  gateway:
+    # unchanged — still reaches sandbox via Docker network/socket as in PoC 1
+    networks:
+      - agent-net
+
+networks:
+  edge:
+    driver: bridge
+  agent-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  proxy-certs:
+  sandbox-certs:

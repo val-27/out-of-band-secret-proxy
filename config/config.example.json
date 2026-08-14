@@ -1,0 +1,67 @@
+{
+  "listen_addr": ":8080",
+  "ca_cert_file": "/etc/oob-proxy/ca.crt",
+  "ca_key_file": "/etc/oob-proxy/ca.key",
+  "log_level": "info",
+  "default_deny": true,
+  "rules": {
+    "api.openai.com": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${OPENAI_API_KEY}"
+      },
+      "strip_request_headers": ["Authorization"],
+      "strip_response_headers": []
+    },
+    "api.anthropic.com": {
+      "allow": true,
+      "inject": {
+        "x-api-key": "${ANTHROPIC_API_KEY}",
+        "anthropic-version": "2023-06-01"
+      },
+      "strip_request_headers": ["x-api-key"]
+    },
+    "api.github.com": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${GITHUB_TOKEN}"
+      },
+      "strip_request_headers": ["Authorization"]
+    },
+    "registry.npmjs.org": {
+      "allow": true,
+      "inject": {}
+    },
+    "proxy.golang.org": {
+      "allow": true,
+      "inject": {}
+    },
+    "sum.golang.org": {
+      "allow": true,
+      "inject": {}
+    },
+    "pypi.org": {
+      "allow": true,
+      "inject": {}
+    },
+    "files.pythonhosted.org": {
+      "allow": true,
+      "inject": {}
+    },
+    "httpbin.org": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${DEMO_API_KEY}",
+        "X-OOB-Demo": "injected-out-of-band"
+      },
+      "strip_request_headers": ["Authorization"]
+    },
+    "www.httpbin.org": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${DEMO_API_KEY}",
+        "X-OOB-Demo": "injected-out-of-band"
+      }
+    }
+  }
+}

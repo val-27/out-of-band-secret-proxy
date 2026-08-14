@@ -1,0 +1,109 @@
+# Out-of-band secret proxy PoC
+#
+# Network model:
+#   edge          — proxy may reach the public internet
+#   agent-net     — internal bridge; sandbox can ONLY reach egress-proxy
+#
+# Secrets live ONLY in the egress-proxy service environment / secret store.
+# agent-sandbox has zero API keys.
+
+services:
+  egress-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oob-egress-proxy
+    environment:
+      # Demo secret — never mounted into agent-sandbox
+      DEMO_API_KEY: ${DEMO_API_KEY:-sk-demo-oob-not-in-sandbox}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - ./config/config.demo.json:/etc/oob-proxy/config.json:ro
+      - proxy-certs:/data/certs
+    networks:
+      - edge
+      - agent-net
+    # Optional host access for local curl demos (not required for sandbox)
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    # Generate CA on first boot if missing, then start proxy as nonroot
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mkdir -p /data/certs
+        if [ ! -f /data/certs/ca.crt ] || [ ! -f /data/certs/ca.key ]; then
+          /app/genca -cert /data/certs/ca.crt -key /data/certs/ca.key
+          chown -R 65532:65532 /data/certs
+        fi
+        exec su -s /bin/sh nonroot -c 'exec /app/oob-proxy -config /etc/oob-proxy/config.json'
+
+  # Init container pattern: share CA into a volume the sandbox mounts
+  ca-share:
+    image: alpine:3.20
+    container_name: oob-ca-share
+    volumes:
+      - proxy-certs:/from:ro
+      - sandbox-certs:/to
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
+    networks:
+      - agent-net
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        cp /from/ca.crt /to/ca.crt
+        echo "CA copied for sandbox trust"
+    restart: "no"
+
+  agent-sandbox:
+    build:
+      context: ./sandbox
+      dockerfile: Dockerfile
+    container_name: oob-agent-sandbox
+    environment:
+      HTTP_PROXY: http://egress-proxy:8080
+      HTTPS_PROXY: http://egress-proxy:8080
+      http_proxy: http://egress-proxy:8080
+      https_proxy: http://egress-proxy:8080
+      NO_PROXY: localhost,127.0.0.1
+      no_proxy: localhost,127.0.0.1
+      OOB_CA_CERT: /certs/ca.crt
+      # Explicitly no secrets:
+      # DEMO_API_KEY, OPENAI_API_KEY, etc. are NOT set here.
+    volumes:
+      - sandbox-certs:/certs:ro
+      - ./demo-workspace:/workspace
+    networks:
+      - agent-net
+    depends_on:
+      ca-share:
+        condition: service_completed_successfully
+    # Mandatory egress choke: only agent-net (no edge). Default bridge isolation.
+    # Compose does not add external routes on an internal network.
+    restart: unless-stopped
+
+networks:
+  edge:
+    # Proxy uplink to public internet
+    driver: bridge
+  agent-net:
+    # Sandbox ↔ proxy only; no direct internet from sandbox when internal=true
+    driver: bridge
+    internal: true
+
+volumes:
+  proxy-certs:
+  sandbox-certs:

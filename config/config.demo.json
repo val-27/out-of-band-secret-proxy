@@ -1,0 +1,33 @@
+{
+  "listen_addr": ":8080",
+  "ca_cert_file": "/data/certs/ca.crt",
+  "ca_key_file": "/data/certs/ca.key",
+  "log_level": "info",
+  "default_deny": true,
+  "rules": {
+    "httpbin.org": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${DEMO_API_KEY}",
+        "X-OOB-Demo": "injected-out-of-band"
+      },
+      "strip_request_headers": ["Authorization"]
+    },
+    "www.httpbin.org": {
+      "allow": true,
+      "inject": {
+        "Authorization": "Bearer ${DEMO_API_KEY}",
+        "X-OOB-Demo": "injected-out-of-band"
+      },
+      "strip_request_headers": ["Authorization"]
+    },
+    "api.github.com": {
+      "allow": true,
+      "inject": {}
+    },
+    "example.com": {
+      "allow": true,
+      "inject": {}
+    }
+  }
+}
